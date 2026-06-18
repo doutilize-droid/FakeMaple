@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <title>숲과 단풍 - 판타지 요정 레디언스 RPG (밸런스 패치 버전)</title>
+    
+    <script>
+        window.startGame = function() {
+            if (typeof window.initGameEngine === "function") {
+                window.initGameEngine();
+            } else {
+                alert("게임 엔진이 아직 준비되지 않았습니다!");
+            }
+        };
+
+        (function() {
+            let loadProgress = 0;
+            let loadInterval = setInterval(() => {
+                loadProgress += Math.floor(Math.random() * 5) + 5; 
+                
+                const lBar = document.getElementById("loading-bar");
+                const lText = document.getElementById("loading-text");
+                const sBtn = document.getElementById("start-btn");
+                const lContainer = document.getElementById("loading-container");
+
+                if (lBar) lBar.style.width = loadProgress + "%";
+                if (lText) lText.innerText = `RPG 리소스 로드 및 무기 강화 중... ${Math.min(loadProgress, 100)}%`;
+
+                if(loadProgress >= 100) {
+                    clearInterval(loadInterval);
+                    if (lContainer) lContainer.style.display = "none";
+                    if (lText) lText.style.display = "none";
+                    if (sBtn) sBtn.style.display = "block";
+                }
+            }, 15);
+        })();
+    </script>
+
+    <style>
+        html, body { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            overflow: hidden; background: #000; 
+            font-family: 'Pretendard', -apple-system, sans-serif;
+            user-select: none;
+        }
+
+        #main-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #game-canvas {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* ⚔️ RPG 상태창 UI */
+        #rpg-status-ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(10, 10, 10, 0.85);
+            border: 2px solid #ffcc00;
+            border-radius: 12px;
+            padding: 15px 20px;
+            z-index: 200;
+            display: none;
+            min-width: 250px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        .status-row { display: flex; align-items: center; margin-bottom: 8px; color: #fff; font-weight: bold; }
+        .status-label { width: 50px; color: #ffcc00; font-size: 14px; }
+        .bar-container { flex: 1; background: #333; height: 16px; border-radius: 8px; overflow: hidden; border: 1px solid #555; position: relative; }
+        #hp-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #ff4d4d, #ff7675); transition: width 0.2s ease; }
+        #exp-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #00cb82, #2ecc71); transition: width 0.2s ease; }
+        .bar-text { position: absolute; width: 100%; text-align: center; font-size: 11px; top: 0; left: 0; line-height: 16px; color: #fff; text-shadow: 1px 1px 2px #000; }
+        #level-txt { font-size: 18px; color: #00ffcc; text-shadow: 0 0 5px rgba(0,255,204,0.4); }
+
+        /* 🔥 보스 체력바 UI */
+        #boss-hp-ui {
+            position: absolute;
+            top: 30px; left: 50%;
+            transform: translateX(-50%);
+            width: 50%;
+            background: rgba(0,0,0,0.8);
+            border: 2px solid #ff3333;
+            border-radius: 8px;
+            padding: 8px;
+            z-index: 190;
+            display: none;
+            text-align: center;
+            box-shadow: 0 0 20px rgba(255,0,0,0.4);
+        }
+        #boss-name { color: #ff3333; font-weight: bold; font-size: 16px; margin-bottom: 5px; letter-spacing: 2px; }
+        #boss-hp-bar { width: 100%; height: 20px; background: #ff1e27; transition: width 0.1s ease; }
+
+        /* 조작 가이드 안내 */
+        #control-guide {
+            position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,0.7);
+            padding: 10px 15px; color: #ddd; font-size: 13px; z-index: 100; border-radius: 6px;
+            line-height: 1.6; border: 1px solid #444; pointer-events: none; display: none;
+        }
+
+        #dialogue-layer {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 280px; 
+            background: rgba(15, 15, 15, 0.85); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+            border-top: 5px solid #ffcc00; display: flex; align-items: center; z-index: 5000;
+            opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+        }
+        #dialogue-layer.active { opacity: 1; pointer-events: auto; }
+        #close-dialogue-btn {
+            position: absolute; right: 30px; bottom: 30px; background: #333; color: #fff;
+            border: 2px solid #fff; padding: 12px 24px; cursor: pointer;
+            font-size: 16px; font-weight: bold; border-radius: 5px; z-index: 5005;
+        }
+        #close-dialogue-btn:hover { background: #ff4d4d; border-color: #ff4d4d; }
+        #portrait { 
+            width: 250px; height: 100%; background: rgba(255, 255, 255, 0.05); 
+            border-right: 1px solid rgba(255, 255, 255, 0.1); display: flex; justify-content: center; align-items: center; 
+            flex-shrink: 0; background-size: contain; background-repeat: no-repeat; background-position: center;
+        }
+        #text-box { flex: 1; padding: 30px 60px; display: flex; flex-direction: column; justify-content: flex-start; box-sizing: border-box; height: 100%; }
+        #speaker-name { background: #ffcc00; color: #000; padding: 5px 15px; border-radius: 3px; font-size: 18px; font-weight: bold; align-self: flex-start; margin-bottom: 20px; }
+        #dialogue-text { color: #fff; font-size: 24px; line-height: 1.5; font-weight: 500; margin-bottom: 20px; }
+        #choice-container { display: flex; gap: 20px; flex-wrap: wrap; z-index: 9999; }
+
+        .choice-btn {
+            padding: 12px 30px; background: #ffffff !important; border: 3px solid #000000 !important; color: #000000 !important; 
+            cursor: pointer; font-size: 18px; font-weight: 900; border-radius: 8px; box-shadow: 0 4px 0 #cccccc;
+        }
+        .choice-btn:hover { background: #ffcc00 !important; transform: translateY(2px); box-shadow: 0 2px 0 #b38f00; }
+
+        #start-ui {
+            position: absolute; width: 100%; height: 100%;
+            background: #111; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 9000;
+        }
+        #loading-container { width: 400px; background: #222; border: 2px solid #444; border-radius: 10px; padding: 5px; margin-bottom: 20px; }
+        #loading-bar { width: 0%; height: 20px; background: linear-gradient(90deg, #ff9f43, #ffcc00); border-radius: 6px; }
+        #loading-text { color: #ffcc00; font-size: 18px; font-weight: bold; margin-bottom: 25px; letter-spacing: 1px; }
+
+        .menu-btn {
+            padding: 20px 60px; font-size: 24px; color: #fff; background: transparent; border: 3px solid #fff; cursor: pointer; transition: 0.3s;
+            display: none; 
+        }
+        .menu-btn:hover { background: #ffcc00; color: #000; border-color: #ffcc00; box-shadow: 0 0 15px rgba(255,204,0,0.4); }
+
+        #teleport-modal {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.9); width: 760px; background: rgba(20, 20, 20, 0.95);
+            border: 4px solid #ffcc00; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,0.8); z-index: 6000; padding: 30px; box-sizing: border-box;
+            display: none; flex-direction: column; align-items: center; opacity: 0; transition: transform 0.25s ease, opacity 0.25s ease;
+        }
+        #teleport-modal.active { display: flex; transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        #teleport-title { color: #ffcc00; font-size: 26px; font-weight: 800; margin-bottom: 25px; }
+        #teleport-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; width: 100%; margin-bottom: 25px; }
+        .teleport-card { background: #222; border: 2px solid #444; border-radius: 10px; overflow: hidden; cursor: pointer; transition: 0.2s; display: flex; flex-direction: column; }
+        .teleport-card:hover { border-color: #ffcc00; transform: translateY(-3px); }
+        .card-preview { width: 100%; height: 130px; background-size: cover; background-position: center; position: relative; }
+        .card-name { padding: 12px; color: #fff; font-size: 18px; font-weight: bold; text-align: center; background: #1a1a1a; }
+        #teleport-close-btn { background: #333; color: #aaa; border: 1px solid #555; padding: 8px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+    </style>
+</head>
+
+<body>
+<div id="main-container">
+    <div id="rpg-status-ui">
+        <div class="status-row">
+            <span style="font-size:14px; margin-right:10px;">LV.</span>
+            <span id="level-txt">1</span>
+            <span id="map-name-display" style="margin-left:auto; font-size:13px; color:#aaa;">로딩중..</span>
+        </div>
+        <div class="status-row">
+            <span class="status-label">HP</span>
+            <div class="bar-container">
+                <div id="hp-bar"></div>
+                <div id="hp-text" class="bar-text">100 / 100</div>
+            </div>
+        </div>
+        <div class="status-row">
+            <span class="status-label">EXP</span>
+            <div class="bar-container">
+                <div id="exp-bar"></div>
+                <div id="exp-text" class="bar-text">0%</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="boss-hp-ui">
+        <div id="boss-name">우주의 수호자 • 크로노스</div>
+        <div class="bar-container" style="height:20px;">
+            <div id="boss-hp-bar"></div>
+            <div id="boss-hp-text" class="bar-text">100%</div>
+        </div>
+    </div>
+
+    <div id="control-guide">
+        <b>[조작 가이드]</b><br>
+        • 이동: Left / Right 방향키<br>
+        • 사다리: Up / Down 방향키<br>
+        • 점프: <b>Space 키</b> (공중 연타시 대시)<br>
+        • 수직부스트: <b>Up 방향키 + Space 연타</b><br>
+        • 스킬 공격: <b>A 키</b> (마법 발사)<br>
+        • 상호작용/문 진입: <b>Ctrl 키</b><br>
+        • 맵 이동 메뉴: O 키
+    </div>
+    
+    <div id="start-ui">
+        <div id="loading-container"><div id="loading-bar"></div></div>
+        <div id="loading-text">리소스 다운로드 중... 0%</div>
+        <button class="menu-btn" id="start-btn" onclick="startGame()">ENTER FANTASY WORLD</button>
+    </div>
+
+    <canvas id="game-canvas"></canvas>
+
+    <div id="dialogue-layer">
+        <div id="portrait"></div>
+        <div id="text-box">
+            <div id="speaker-name"></div>
+            <div id="dialogue-text"></div>
+            <div id="choice-container"></div> 
+        </div>
+        <button id="close-dialogue-btn" onclick="event.stopPropagation(); closeDialogue();">대화 종료 [X]</button>
+    </div>
+
+    <div id="teleport-modal">
+        <div id="teleport-title">🌀 차원 공간 이동 스크롤</div>
+        <div id="teleport-grid"></div>
+        <button id="teleport-close-btn" onclick="closeTeleportMenu()">닫기 (ESC)</button>
+    </div>
+</div>
+
+<script>
+window.onload = function() {
+    const canvas = document.getElementById("game-canvas");
+    const ctx = canvas.getContext("2d");
+    const dialogueLayer = document.getElementById("dialogue-layer");
+    const dialogueText = document.getElementById("dialogue-text");
+    const speakerName = document.getElementById("speaker-name");
+    const portraitBox = document.getElementById("portrait");
+    const choiceContainer = document.getElementById("choice-container");
+    const rpgStatusUi = document.getElementById("rpg-status-ui");
+    const startUI = document.getElementById("start-ui");
+    const teleportModal = document.getElementById("teleport-modal");
+    const teleportGrid = document.getElementById("teleport-grid");
+    const mapNameDisplay = document.getElementById("map-name-display");
+    
+    // UI 요소들
+    const hpBar = document.getElementById("hp-bar");
+    const hpText = document.getElementById("hp-text");
+    const expBar = document.getElementById("exp-bar");
+    const expText = document.getElementById("exp-text");
+    const levelTxt = document.getElementById("level-txt");
+    const bossHpUi = document.getElementById("boss-hp-ui");
+    const bossHpBar = document.getElementById("boss-hp-bar");
+    const bossHpText = document.getElementById("boss-hp-text");
+    const controlGuide = document.getElementById("control-guide");
+
+    let worldWidth = 3000; 
+    let camX = 0; 
+    let isDialogueActive = false; 
+    let isTeleportUiActive = false; 
+    let gameState = "start"; 
+    let groundY = 0;
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        groundY = canvas.height * 0.85;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const bgImages = [];
+    const bgSources = ["library.jpg", "store.jpg", "forest.jpg", "garden.jpg"];
+    bgSources.forEach((src, idx) => {
+        const img = new Image();
+        img.src = src;
+        bgImages[idx] = img;
+    });
+
+    const playerImg = new Image();
+    playerImg.src = "player.png";
+
+    let sceneIndex = 0;
+    const keys = {};
+    let quizStep = 0;
+    let fadeOpacity = 0; 
+    let isFading = false;
+    let fadeDirection = 1; 
+    let targetSceneAfterFade = -1;
+    let lastJumpTime = 0;
+
+    // ⚔️ RPG 플레이어 스펙 및 공격 시스템 데이터 변수 (밸런스 패치)
+    const playerStats = {
+        level: 1,
+        hp: 100,
+        maxHp: 100,
+        exp: 0,
+        maxExp: 100,
+        atk: 15,
+        invincibleTimer: 0,
+        atkCooldown: 0 // 연사 속도 제한용 타이머 추가
+    };
+
+    let projectiles = [];   // 요정의 마법구체 배열
+    let monsters = [];      // 일반 마물 배열
+    let bossMonster = null; // 최종 보스 객체
+    let damageTexts = [];   // 팝업되는 데미지 수치 텍스트 배열
+    let levelUpTimer = 0;   // 레벨업 축하 문구 타이머
+
+    const quizData = [
+        { q: "Q1. 이 게임에서 마법 공격(스킬)을 가하는 핵심 단축키는?", choices: ["A 키", "S 키", "D 키"], ans: 0 },
+        { q: "Q2. 숲속길에 있는 약초꾼 '미스티'의 머리 스타일 특징은?", choices: ["단발머리", "포니테일", "몽실몽실한 구름머리"], ans: 1 },
+        { q: "Q3. 이 정화의 땅의 첫 번째 맵 정식 이름은?", choices: ["조용한 마을", "활기찬 상점", "깊은 숲속길"], ans: 0 }
+    ];
+
+    // 키보드 핸들러 리스너
+    window.addEventListener("keydown", (e) => {
+        keys[e.code] = true;
+        
+        if(gameState === "playing") {
+            // [Space] 점프 및 더블 연타 대시
+            if (e.code === "Space") {
+                e.preventDefault();
+                if (!player.isClimbing && isDialogueActive) {
+                    if (choiceContainer.style.display !== "flex" && !isFading) closeDialogue();
+                } else if (!player.isClimbing && !isDialogueActive) {
+                    if (!player.isGrounded && keys["ArrowDown"]) {
+                        player.vy = 22; 
+                        player.vx *= 0.5; 
+                        player.boostTimer = 8; 
+                    } 
+                    else if (player.isGrounded) {
+                        player.vy = player.jumpForce;
+                        player.isGrounded = false;
+                        player.currentPlatform = null;
+                        lastJumpTime = Date.now();
+                    }
+                    else if (!player.isGrounded && !player.hasDoubleJumped) {
+                        let currentTime = Date.now();
+                        let timeDiff = currentTime - lastJumpTime;
+                        if (timeDiff > 30 && timeDiff < 400) { 
+                            triggerAirBoost();
+                        }
+                        lastJumpTime = currentTime;
+                    }
+                }
+            }
+
+            // [A] 마법 공격 스킬 발사!! (무한 연사 버그 제어)
+            if (e.code === "KeyA" && !isDialogueActive && !isTeleportUiActive && !isFading) {
+                e.preventDefault();
+                if(playerStats.atkCooldown <= 0) {
+                    shootMagic();
+                    playerStats.atkCooldown = 12; // 발사 간격 제한 (약 0.2초 쿨타임)
+                }
+            }
+
+            // [Ctrl] 상호작용 및 문 진입
+            if (e.code === "ControlLeft" || e.code === "ControlRight") {
+                e.preventDefault();
+                if (!isTeleportUiActive && !isDialogueActive) {
+                    if (!checkDoorInteraction()) {
+                        tryInteract();
+                    }
+                }
+            }
+
+            // [O] 스크롤 메뉴
+            if (e.code === "KeyO" && !isFading && !isDialogueActive) {
+                e.preventDefault();
+                if(isTeleportUiActive) closeTeleportMenu();
+                else openTeleportMenu();
+            }
+
+            if (e.code === "Escape" && isTeleportUiActive) {
+                closeTeleportMenu();
+            }
+        }
+    });
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+    function triggerAirBoost() {
+        player.hasDoubleJumped = true;
+        player.boostTimer = 16; 
+        
+        if (keys["ArrowUp"]) {
+            player.vy = player.jumpForce * 1.5; 
+            player.vx = 0;                      
+        } 
+        else {
+            let dirX = 0;
+            if (keys["ArrowRight"]) dirX = 1;
+            if (keys["ArrowLeft"]) dirX = -1;
+            if (dirX === 0) dirX = player.facingRight ? 1 : -1; 
+            
+            player.vy = player.jumpForce * 1.05; 
+            player.vx = dirX * 22; 
+        }
+    }
+
+    // ✨ 마법 스킬 투사체 생성 로직
+    function shootMagic() {
+        let spawnX = player.x + (player.facingRight ? 35 : -35);
+        let spawnY = player.y - player.visualRadius;
+        let speedX = player.facingRight ? 14 : -14;
+        
+        projectiles.push({
+            x: spawnX,
+            y: spawnY,
+            vx: speedX,
+            vy: 0,
+            radius: 12,
+            color: "#00ffff",
+            isEnemy: false
+        });
+        
+        player.scaleX = 1.2;
+    }
+
+    // 👾 몬스터 및 보스 스폰 스크립트 엔진
+    function spawnMonstersForScene(sceneIdx) {
+        monsters = [];
+        bossMonster = null;
+        projectiles = []; 
+
+        if (sceneIdx === 0) { 
+            monsters.push({ wx: 400, wy: 0, pIdx: 0, baseLineY: 0, dir: 1, hp: 40, maxHp: 40, size: 30, speed: 1.5, expReward: 25, color: "#2ecc71", name: "초록 슬라임" });
+            monsters.push({ wx: 1600, wy: 0, pIdx: 2, baseLineY: 0, dir: -1, hp: 50, maxHp: 50, size: 35, speed: 1.2, expReward: 35, color: "#3498db", name: "푸른 슬라임" });
+        } 
+        else if (sceneIdx === 1) { 
+            monsters.push({ wx: 400, wy: 0, pIdx: 0, baseLineY: 0, dir: 1, hp: 70, maxHp: 70, size: 32, speed: 2.0, expReward: 45, color: "#9b59b6", name: "보라 고블린" });
+            monsters.push({ wx: 1650, wy: 0, pIdx: 2, baseLineY: 0, dir: 1, hp: 80, maxHp: 80, size: 34, speed: 1.6, expReward: 50, color: "#e67e22", name: "오렌지 미믹" });
+            monsters.push({ wx: 2200, wy: 0, pIdx: 3, baseLineY: 0, dir: -1, hp: 90, maxHp: 90, size: 30, speed: 2.2, expReward: 60, color: "#e74c3c", name: "붉은 하이에나" });
+        }
+        else if (sceneIdx === 2) { 
+            monsters.push({ wx: 350, wy: 0, pIdx: 0, baseLineY: 0, dir: 1, hp: 120, maxHp: 120, size: 40, speed: 1.8, expReward: 80, color: "#27ae60", name: "맹독 버섯인형" });
+            monsters.push({ wx: 2150, wy: 0, pIdx: 3, baseLineY: 0, dir: -1, hp: 140, maxHp: 140, size: 38, speed: 2.4, expReward: 95, color: "#7f8c8d", name: "그림자 암살귀" });
+        }
+        else if (sceneIdx === 3) { 
+            bossMonster = {
+                wx: 2450,
+                wy: groundY - 520, 
+                hp: 1200,
+                maxHp: 1200,
+                size: 85,
+                shootCooldown: 0,
+                color: "#ff3333"
+            };
+            bossHpUi.style.display = "block";
+            // 보스 방 진입 시 체력바 초기화
+            bossHpBar.style.width = "100%";
+            bossHpText.innerText = "100%";
+        }
+
+        if (sceneIdx !== 3) {
+            bossHpUi.style.display = "none";
+        }
+    }
+
+    window.startGame = function() {
+        gameState = "playing";
+        sceneIndex = 0;
+        resize();
+        player.x = 200;
+        player.y = groundY;
+        player.vx = 0;
+        player.vy = 0;
+        player.isClimbing = false;
+        player.hasDoubleJumped = false;
+        
+        playerStats.hp = 100;
+        playerStats.maxHp = 100;
+        playerStats.level = 1;
+        playerStats.exp = 0;
+        playerStats.maxExp = 100;
+        playerStats.atk = 15;
+        playerStats.invincibleTimer = 0;
+        playerStats.atkCooldown = 0;
+        
+        updateStatusPanelUI();
+        spawnMonstersForScene(0);
+
+        rpgStatusUi.style.display = "block";
+        controlGuide.style.display = "block";
+        startUI.style.display = "none";
+    };
+
+    const charRadius = 55; 
+    const player = { 
+        x: 0, y: 0, vx: 0, vy: 0, 
+        speed: 1.2, friction: 0.88, 
+        airControl: 0.95, 
+        gravity: 0.55,    
+        jumpForce: -13.5, 
+        boostTimer: 0, visualRadius: 55, history: [],
+        facingRight: true,
+        isClimbing: false,
+        isGrounded: true,
+        scaleY: 1, 
+        scaleX: 1,
+        currentPlatform: null,
+        hasDoubleJumped: false 
+    };
+
+    class NPC {
+        constructor(name, targetPlatformIdx, xOffset, color, msg, imgSrc = "") {
+            this.name = name; this.targetPlatformIdx = targetPlatformIdx; this.xOffset = xOffset; 
+            this.wx = 0; this.hOffset = 0; this.wy = 0; this.color = color; this.msg = msg;
+            this.radius = 55; this.imgSrc = imgSrc; this.img = null;
+            if (this.imgSrc) { this.img = new Image(); this.img.src = this.imgSrc; }
+        }
+        updatePosition(platforms) {
+            if (this.targetPlatformIdx === -1) {
+                this.hOffset = 0;
+                if (this.name === "노아") this.wx = 0.55 * worldWidth;
+                else if (this.name === "프레야") this.wx = 0.50 * worldWidth;
+                else if (this.name === "루멘") this.wx = 0.45 * worldWidth;
+                else this.wx = 0.3 * worldWidth;
+            } else {
+                let p = platforms[this.targetPlatformIdx];
+                if (p) { this.wx = p.startX + this.xOffset; this.hOffset = p.heightOffset; }
+            }
+            this.wy = groundY - this.hOffset;
+        }
+        draw(cx) {
+            let px = this.wx - cx; let py = this.wy - this.radius; 
+            ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.beginPath(); ctx.ellipse(px, this.wy, this.radius * 1.1, 12, 0, 0, Math.PI*2); ctx.fill();
+            if (this.img && this.img.complete && this.img.width > 0) { ctx.drawImage(this.img, px - this.radius, py - this.radius, this.radius * 2, this.radius * 2); } 
+            else { ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(px, py, this.radius - 8, 0, Math.PI*2); fill(); }
+            
+            ctx.font = "bold 15px sans-serif";
+            let bgWidth = ctx.measureText(this.name).width + 20;
+            let bgHeight = 26;
+            ctx.fillStyle = "rgba(15, 15, 15, 0.85)"; ctx.strokeStyle = "#ffcc00"; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.roundRect(px - bgWidth / 2, py - (this.radius + 20), bgWidth, bgHeight, 6); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#fffeb3"; ctx.textAlign = "center"; ctx.fillText(this.name, px, py - (this.radius + 7));
+        }
+    }
+
+    const scenes = [
+        { 
+            name: "🏡 조용한 마을", bg: "#2d3436", src: "library.jpg",
+            door: { x: 2850, type: "door", label: "상점행 포탈 문" },
+            platforms: [
+                { startX: 200, width: 350, heightOffset: 160, hasLadder: true, themeColor: "#00f0ff" }, 
+                { startX: 850, width: 300, heightOffset: 380, hasLadder: false, themeColor: "#ff007f" }, 
+                { startX: 1450, width: 350, heightOffset: 620, hasLadder: true, themeColor: "#ffff00" }, 
+                { startX: 2050, width: 300, heightOffset: 360, hasLadder: false, themeColor: "#00ffcc" },
+                { startX: 2550, width: 300, heightOffset: 180, hasLadder: true, themeColor: "#a020f0" }
+            ],
+            npcs: [ 
+                new NPC("리아", 0, 100, "#ff7fa7", "조용한 마을 외곽에 마물들이 출몰하기 시작했어요! [A]키로 마법을 쏠 수 있으니 무찌르며 나아가 보세요.", "공주핑.png"), 
+                new NPC("엘린", 2, 100, "#fed330", "마물을 처치하면 EXP가 차오르고 더 강력하게 레벨업해요!", "구름핑o.png"), 
+                new NPC("노아", -1, 0, "#a5b1c2", "어이구 조심해! 사다리 밑에 슬라임들이 통통 튀어다니고 있어.", "노랑핑.png"), 
+                new NPC("샤샤", 4, 100, "#74b9ff", "더블 부스트 점프와 연계 마법을 활용해 상점 포탈로 안전히 가세요.", "눈꽃핑.png") 
+            ] 
+        },
+        { 
+            name: "🏪 활기찬 상점", bg: "#2c3e50", src: "store.jpg",
+            door: { x: 2850, type: "door", label: "숲속행 포탈 문" },
+            backDoor: { x: 100, type: "door", label: "마을행 포탈 문" },
+            platforms: [
+                { startX: 250, width: 300, heightOffset: 200, hasLadder: false, themeColor: "#ff9f43" }, 
+                { startX: 800, width: 400, heightOffset: 440, hasLadder: true, themeColor: "#4facfe" }, 
+                { startX: 1500, width: 300, heightOffset: 600, hasLadder: true, themeColor: "#00e676" }, 
+                { startX: 2100, width: 300, heightOffset: 320, hasLadder: false, themeColor: "#ff4d4d" }, 
+                { startX: 2550, width: 350, heightOffset: 500, hasLadder: true, themeColor: "#e040fb" }
+            ],
+            npcs: [ 
+                new NPC("루나", 0, 80, "#4facfe", "상점 발판 구역까지 몬스터가 점령하다니 대위기예요.. 어서 다음 숲길로 가서 정령들에게 도움을 요청해봐요.", "눈사람핑.png"), 
+                new NPC("시트린", 1, 150, "#ff9f43", "마법이 빗나가지 않게 방향을 잘 맞추어 몬스터를 조준사격 해보세요!", "마녀핑.png"), 
+                new NPC("벨", 2, 80, "#54a0ff", "악당 몬스터들과 부딪히면 데미지를 입고 피가 까이니 조심해요!", "망치핑.png"), 
+                new NPC("세이라", 4, 100, "#ee5253", "오호, 제법 마법사 다운 몸놀림을 갖추었는걸요?", "밤하늘핑.png")
+            ] 
+        },
+        { 
+            name: "🌿 깊은 숲속길", bg: "#1b1b1b", src: "forest.jpg",
+            door: { x: 2800, type: "vine", label: "비밀의 정원행 넝쿨 포탈" }, 
+            backDoor: { x: 100, type: "door", label: "상점행 포탈 문" },
+            platforms: [
+                { startX: 200, width: 350, heightOffset: 240, hasLadder: true, themeColor: "#81c784" },
+                { startX: 800, width: 300, heightOffset: 520, hasLadder: false, themeColor: "#ffeb3b" },  
+                { startX: 1400, width: 400, heightOffset: 150, hasLadder: true, themeColor: "#00bcd4" }, 
+                { startX: 2000, width: 300, heightOffset: 480, hasLadder: true, themeColor: "#ff5722" },
+                { startX: 2500, width: 350, heightOffset: 340, hasLadder: true, themeColor: "#9c27b0" }
+            ],
+            npcs: [ 
+                new NPC("모모", 0, 80, "#ff9ff3", "여긴 훨씬 거대하고 체력이 높은 정령 마물들이 서식한단다!", "새콤핑.png"), 
+                new NPC("미스티", 1, 100, "#fd9644", "정원의 봉인이 풀리며 수호자 크로노스가 광폭화했다는 소문이 자자해요..", "아이스크림핑o.png"), 
+                new NPC("프레야", -1, 0, "#4b7bec", "만반의 준비(레벨 업)를 갖추고 비밀의 정원으로 향하거라.", "악동핑.png"), 
+                new NPC("제피르", 3, 100, "#00d2d3", "좋다, 퀴즈를 맞추고 보스를 퇴치할 자격을 증명해 보아라!", "악마핑.png")
+            ] 
+        },
+        { 
+            name: "✨ 비밀의 정원", bg: "#000", src: "garden.jpg",
+            backDoor: { x: 150, type: "vine", label: "숲속행 되돌아가는 넝쿨" },
+            platforms: [
+                { startX: 300, width: 600, heightOffset: 300, hasLadder: true, themeColor: "#e040fb" },
+                { startX: 1100, width: 300, heightOffset: 580, hasLadder: false, themeColor: "#00e5ff" }, 
+                { startX: 1650, width: 300, heightOffset: 250, hasLadder: false, themeColor: "#ffeb3b" }, 
+                { startX: 2200, width: 500, heightOffset: 520, hasLadder: true, themeColor: "#00ffcc" }
+            ],
+            npcs: [ 
+                new NPC("실비아", 0, 200, "#fa8231", "앗! 저기 발판 꼭대기에 거대 보스가 나타났어요! 얼른 격파해 주세요!", "오로라핑.png"), 
+                new NPC("루멘", -1, 0, "#74b9ff", "보스의 에너지 탄환 공격을 피하려면 Space 수직 상승 부스트가 필수예요!", "천사핑.png"), 
+                new NPC("제논", 2, 100, "#a29bfe", "당신의 강인함 and 화려한 컨트롤을 이 정원에서 마음껏 펼치세요.", "하츄핑o.png"), 
+                new NPC("세레스티아", 3, 50, "#ffeaa7", "보스를 무찌르면 정원의 평화가 다시 찾아올 것입니다.", "공주핑.png")
+            ] 
+        }
+    ];
+
+    function showDialogue(name, text, color, choices = null, imgSrc = ""){
+        isDialogueActive = true; dialogueLayer.classList.add("active"); speakerName.innerText = name; dialogueText.innerText = text;
+        if (imgSrc) { portraitBox.style.backgroundImage = `url('${imgSrc}')`; portraitBox.style.backgroundColor = "transparent"; } 
+        else { portraitBox.style.backgroundImage = "none"; portraitBox.style.backgroundColor = color || "#333"; }
+        
+        if (choices) {
+            choiceContainer.innerHTML = "";
+            choices.forEach(c => {
+                const btn = document.createElement("button"); btn.className = "choice-btn"; btn.innerText = c.text;
+                btn.onclick = (e) => { e.stopPropagation(); c.callback(); }; choiceContainer.appendChild(btn);
+            });
+            choiceContainer.style.display = "flex";
+        } else { choiceContainer.style.display = "none"; }
+    }
+
+    window.closeDialogue = function() { 
+        isDialogueActive = false; dialogueLayer.classList.remove("active"); choiceContainer.style.display = "none";
+    }
+
+    function openTeleportMenu() {
+        isTeleportUiActive = true; teleportGrid.innerHTML = ""; 
+        scenes.forEach((scene, idx) => {
+            const card = document.createElement("div"); card.className = "teleport-card"; card.onclick = () => handleTeleportSelection(idx);
+            const preview = document.createElement("div"); preview.className = "card-preview";
+            if (bgImages[idx] && bgImages[idx].complete && bgImages[idx].width > 0) { preview.style.backgroundImage = `url('${scene.src}')`; } 
+            else { preview.style.backgroundColor = scene.bg; }
+            const nameLabel = document.createElement("div"); nameLabel.className = "card-name"; nameLabel.innerText = scene.name;
+            card.appendChild(preview); card.appendChild(nameLabel); teleportGrid.appendChild(card);
+        });
+        teleportModal.style.display = "flex"; setTimeout(() => teleportModal.classList.add("active"), 10);
+    }
+
+    window.closeTeleportMenu = function() { isTeleportUiActive = false; teleportModal.classList.remove("active"); setTimeout(() => teleportModal.style.display = "none", 250); }
+
+    function handleTeleportSelection(targetIdx) {
+        closeTeleportMenu(); 
+        if (targetIdx === 3) {
+            setTimeout(() => {
+                showDialogue("차원 경고", "보스가 도사리는 최종 구역입니다. 숲속길 퀴즈 통과 없이 차원 스크롤로 강제 이동할까요?", "#ff4d4d", [
+                    { text: "예 (강제 진입)", callback: () => { triggerFadeSceneChange(3); } }, { text: "아니오", callback: () => { closeDialogue(); } }
+                ]);
+            }, 300);
+        } else { triggerFadeSceneChange(targetIdx); }
+    }
+
+    function triggerFadeSceneChange(targetIdx, spawnX = null) { 
+        closeDialogue(); 
+        targetSceneAfterFade = targetIdx; 
+        isFading = true; 
+        fadeDirection = 1; 
+        player.targetSpawnX = spawnX; 
+    }
+    
+    function startQuiz() { quizStep = 0; nextQuiz(); }
+
+    function nextQuiz() {
+        if (quizStep >= quizData.length) {
+            showDialogue("제피르", "완벽하다! 마법 능력과 지식 모두 완벽하군. 우측 정원 포탈의 자격을 주겠다.", "#ffd700");
+            scenes[2].quizPassed = true; 
+            setTimeout(closeDialogue, 2000);
+            return;
+        }
+        const currentQuiz = quizData[quizStep];
+        const quizChoices = currentQuiz.choices.map((txt, idx) => ({ text: txt, callback: () => handleChoice(idx) }));
+        showDialogue("제피르", currentQuiz.q, "#111", quizChoices);
+    }
+
+    function handleChoice(idx) {
+        if (idx === quizData[quizStep].ans) { quizStep++; nextQuiz(); } 
+        else { showDialogue("제피르", "틀렸다! 마물의 기운에 정신을 빼앗겼구나. 다시 도전하거라.", "#ff4d4d"); choiceContainer.style.display = "none"; setTimeout(closeDialogue, 1500); }
+    }
+
+    function checkDoorInteraction() {
+        const currentScene = scenes[sceneIndex];
+        if (currentScene.door && Math.abs(player.x - currentScene.door.x) < 80) {
+            if (sceneIndex === 2) {
+                if (!scenes[2].quizPassed) { startQuiz(); } 
+                else { triggerFadeSceneChange(3, 250); }
+            } else { triggerFadeSceneChange(sceneIndex + 1, 200); }
+            return true;
+        }
+        if (currentScene.backDoor && Math.abs(player.x - currentScene.backDoor.x) < 80) {
+            if (sceneIndex === 3) {
+                showDialogue("시스템", "정말 정원을 떠나 깊은 숲속길로 돌아가시겠습니까?", "#555", [
+                    { text: "예", callback: () => { triggerFadeSceneChange(2, 2700); } },
+                    { text: "아니오", callback: () => { closeDialogue(); } }
+                ]);
+            } else { triggerFadeSceneChange(sceneIndex - 1, 2700); }
+            return true;
+        }
+        return false;
+    }
+
+    function updateStatusPanelUI() {
+        levelTxt.innerText = playerStats.level;
+        mapNameDisplay.innerText = scenes[sceneIndex] ? scenes[sceneIndex].name : "";
+        
+        let hpPercent = Math.max(0, (playerStats.hp / playerStats.maxHp) * 100);
+        hpBar.style.width = hpPercent + "%";
+        hpText.innerText = `${Math.ceil(playerStats.hp)} / ${playerStats.maxHp}`;
+        
+        let expPercent = Math.max(0, (playerStats.exp / playerStats.maxExp) * 100);
+        expBar.style.width = expPercent + "%";
+        expText.innerText = `${Math.floor(expPercent)}%`;
+    }
+
+    function damagePlayer(amount) {
+        if (playerStats.invincibleTimer > 0 || gameState !== "playing") return;
+        
+        playerStats.hp -= amount;
+        playerStats.invincibleTimer = 50; // 50프레임 무적 설정
+        
+        player.vy = -6;
+        player.vx = player.facingRight ? -12 : 12;
+        player.scaleY = 1.4; 
+
+        damageTexts.push({
+            x: player.x,
+            y: player.y - 70,
+            text: `-${Math.round(amount)}`,
+            color: "#ff3333",
+            timer: 40
+        });
+
+        if (playerStats.hp <= 0) {
+            playerStats.hp = 0;
+            gameState = "gameover";
+            showDialogue("💀 영혼 부활석", "체력이 모두 다했습니다. 마을에서 다시 부활하여 여정을 시작할까요?", "#ff3333", [
+                { text: "마을에서 부활하기", callback: () => { 
+                    gameState = "playing";
+                    playerStats.hp = playerStats.maxHp;
+                    triggerFadeSceneChange(0, 200);
+                }}
+            ]);
+        }
+        updateStatusPanelUI();
+    }
+
+    function gainExp(amount) {
+        playerStats.exp += amount;
+        damageTexts.push({ x: player.x, y: player.y - 110, text: `+${amount} EXP`, color: "#00ffcc", timer: 45 });
+        
+        if (playerStats.exp >= playerStats.maxExp) {
+            playerStats.exp -= playerStats.maxExp;
+            playerStats.level += 1;
+            playerStats.maxHp += 20;
+            playerStats.hp = playerStats.maxHp; 
+            playerStats.atk += 6;
+            playerStats.maxExp = Math.floor(playerStats.maxExp * 1.4);
+            levelUpTimer = 90; 
+        }
+        updateStatusPanelUI();
+    }
+
+    function update() {
+        if (gameState !== "playing") return;
+
+        // 타이머 및 무적시간 제어
+        if (playerStats.invincibleTimer > 0) playerStats.invincibleTimer--;
+        if (playerStats.atkCooldown > 0) playerStats.atkCooldown--;
+        if (levelUpTimer > 0) levelUpTimer--;
+
+        scenes[sceneIndex].npcs.forEach(n => n.updatePosition(scenes[sceneIndex].platforms));
+
+        if (isFading) {
+            fadeOpacity += 0.02 * fadeDirection; 
+            if (fadeOpacity >= 1) {
+                fadeOpacity = 1; 
+                if(targetSceneAfterFade !== -1) {
+                    sceneIndex = targetSceneAfterFade;
+                    spawnMonstersForScene(sceneIndex); 
+                }
+                
+                player.x = (player.targetSpawnX !== undefined && player.targetSpawnX !== null) ? player.targetSpawnX : worldWidth / 2; 
+                player.y = groundY; 
+                player.vx = 0; player.vy = 0; 
+                player.isClimbing = false;
+                player.currentPlatform = null;
+                player.targetSpawnX = null;
+                player.hasDoubleJumped = false;
+                
+                closeDialogue(); fadeDirection = -1; targetSceneAfterFade = -1;
+                updateStatusPanelUI();
+            } else if (fadeOpacity <= 0) { fadeOpacity = 0; isFading = false; }
+        }
+
+        player.history.push({x: player.x, y: player.y, r: player.visualRadius, rightFace: player.facingRight, sX: player.scaleX, sY: player.scaleY});
+        if (player.history.length > 6) player.history.shift();
+
+        let isChoosing = (isDialogueActive && choiceContainer.style.display === "flex");
+        
+        if (!player.isClimbing) {
+            if (player.y >= groundY) {
+                player.isGrounded = true;
+                player.currentPlatform = null;
+                player.hasDoubleJumped = false; 
+            } else if (player.currentPlatform) {
+                let p = player.currentPlatform;
+                let platY = groundY - p.heightOffset;
+                if (player.x >= p.startX - 25 && player.x <= p.startX + p.width + 25 && Math.abs(player.y - platY) < 12) {
+                    player.y = platY; player.vy = 0; player.isGrounded = true; player.hasDoubleJumped = false; 
+                } else {
+                    player.isGrounded = false; player.currentPlatform = null;
+                }
+            }
+        }
+
+        player.scaleY += (1 - player.scaleY) * 0.1;
+        player.scaleX += (1 - player.scaleX) * 0.1;
+
+        if (!isChoosing && !isFading && !isTeleportUiActive) {
+            let nearLadder = false; let targetLadderX = 0; let currentPlatY = groundY;
+            const currentPlatforms = scenes[sceneIndex].platforms;
+            
+            currentPlatforms.forEach(p => {
+                let platY = groundY - p.heightOffset;
+                if (p.hasLadder) {
+                    let ladderX = p.startX + p.width / 2; 
+                    if (Math.abs(player.x - ladderX) < 45 && player.y >= platY - 10 && player.y <= groundY + 10) { 
+                        nearLadder = true; targetLadderX = ladderX; currentPlatY = platY;
+                    }
+                }
+            });
+
+            if (player.isClimbing) {
+                player.x = targetLadderX; player.vx = 0; player.hasDoubleJumped = false;
+                if (keys["ArrowUp"]) player.vy = -5;
+                else if (keys["ArrowDown"]) player.vy = 5; 
+                else player.vy = 0; 
+                if (keys["ArrowLeft"]) { player.vx = -4; player.isClimbing = false; player.facingRight = false; }
+                if (keys["ArrowRight"]) { player.vx = 4; player.isClimbing = false; player.facingRight = true; }
+                if (player.y > groundY) { player.y = groundY; player.isClimbing = false; } 
+                else if (player.y < currentPlatY) { player.y = currentPlatY; player.isClimbing = false; }
+            } 
+            else {
+                let currentSpeed = player.isGrounded ? player.speed : player.airControl;
+                if (keys["ArrowRight"]) { player.vx += currentSpeed; player.facingRight = true; }
+                if (keys["ArrowLeft"]) { player.vx -= currentSpeed; player.facingRight = false; }
+                if (keys["ArrowUp"] && nearLadder && player.isGrounded && Math.abs(player.y - currentPlatY) > 15) {
+                    player.isClimbing = true;
+                }
+                if (keys["ArrowDown"]) {
+                    if (nearLadder && Math.abs(player.y - currentPlatY) < 15) {
+                        player.isClimbing = true; player.y += 12;
+                    } else if (player.isGrounded) {
+                        player.scaleY = 0.65; player.scaleX = 1.25; player.vx *= 0.4;      
+                    }
+                }
+                player.vy += player.gravity; 
+            }
+        }
+
+        player.vx *= player.friction;
+        if (player.isClimbing) player.vy *= 0.8; 
+        player.x += player.vx; player.y += player.vy;
+
+        if (!player.isClimbing && player.vy >= 0) {
+            const currentPlatforms = scenes[sceneIndex].platforms;
+            currentPlatforms.forEach(p => {
+                let platY = groundY - p.heightOffset;
+                if (player.x >= p.startX - 15 && player.x <= p.startX + p.width + 15) {
+                    if (player.y - player.vy <= platY && player.y >= platY - 14) { 
+                        player.y = platY; player.vy = 0; player.isGrounded = true; player.currentPlatform = p; player.hasDoubleJumped = false; 
+                    }
+                }
+            });
+        }
+
+        player.x = Math.max(charRadius, Math.min(worldWidth - charRadius, player.x));
+        if (player.y >= groundY) { 
+            player.y = groundY; 
+            if (!player.isClimbing) { player.vy = 0; player.isGrounded = true; player.currentPlatform = null; player.hasDoubleJumped = false; } 
+        }
+
+        if (player.visualRadius > charRadius) player.visualRadius -= 1.0;
+        if (player.boostTimer > 0) player.boostTimer--;
+
+        // 1. 아군 투사체 위치 업데이트
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+            let proj = projectiles[i];
+            proj.x += proj.vx;
+            if (proj.vy) proj.y += proj.vy;
+
+            if (proj.x < 0 || proj.x > worldWidth || proj.y < 0 || proj.y > canvas.height) {
+                projectiles.splice(i, 1);
+            }
+        }
+
+        // 2. 일반 몬스터 역방향 루프 (배열 인덱스 오류 방지 및 피격 밸런스 패치)
+        for (let mIdx = monsters.length - 1; mIdx >= 0; mIdx--) {
+            let mon = monsters[mIdx];
+            let p = scenes[sceneIndex].platforms[mon.pIdx];
+            let platY = groundY - p.heightOffset;
+            mon.wy = platY;
+            
+            mon.wx += mon.speed * mon.dir;
+            if (mon.wx <= p.startX + mon.size) { mon.wx = p.startX + mon.size; mon.dir = 1; }
+            if (mon.wx >= p.startX + p.width - mon.size) { mon.wx = p.startX + p.width - mon.size; mon.dir = -1; }
+
+            // 마법 구체 충돌 검사
+            for (let pIdx = projectiles.length - 1; pIdx >= 0; pIdx--) {
+                let proj = projectiles[pIdx];
+                if (!proj.isEnemy) {
+                    let dx = proj.x - mon.wx;
+                    let dy = proj.y - (mon.wy - mon.size);
+                    let dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < proj.radius + mon.size) {
+                        projectiles.splice(pIdx, 1); 
+                        mon.hp -= playerStats.atk;   
+
+                        damageTexts.push({ x: mon.wx, y: mon.wy - mon.size - 20, text: playerStats.atk, color: "#ffff00", timer: 30 });
+
+                        if (mon.hp <= 0) {
+                            monsters.splice(mIdx, 1); 
+                            gainExp(mon.expReward);   
+                            break; // 몬스터가 죽었으므로 해당 마물 루프 중단
+                        }
+                    }
+                }
+            }
+
+            // 플레이어 충돌 검사 (무적 체크 로직 누락 버그 수정 완료)
+            if (playerStats.invincibleTimer <= 0) {
+                let pDx = player.x - mon.wx;
+                let pDy = (player.y - player.visualRadius) - (mon.wy - mon.size);
+                let pDist = Math.sqrt(pDx*pDx + pDy*pDy);
+                if (pDist < charRadius + mon.size - 10) {
+                    damagePlayer(12 + sceneIndex * 4); 
+                }
+            }
+        }
+
+        // 3. 보스 마물 로직 제어
+        if (bossMonster) {
+            bossMonster.shootCooldown++;
+            if (bossMonster.shootCooldown > 80) {
+                bossMonster.shootCooldown = 0;
+                let bProjX = bossMonster.wx - 40;
+                let bProjY = bossMonster.wy - bossMonster.size;
+                let targetAngle = Math.atan2((player.y - player.visualRadius) - bProjY, player.x - bProjX);
+                
+                projectiles.push({
+                    x: bProjX,
+                    y: bProjY,
+                    vx: Math.cos(targetAngle) * 9,
+                    vy: Math.sin(targetAngle) * 9, 
+                    radius: 18,
+                    color: "#ff007f",
+                    isEnemy: true 
+                });
+            }
+
+            // 보스가 아군 마법에 맞았을 때 판정
+            for (let pIdx = projectiles.length - 1; pIdx >= 0; pIdx--) {
+                let proj = projectiles[pIdx];
+                if (!proj.isEnemy) {
+                    let dx = proj.x - bossMonster.wx;
+                    let dy = proj.y - (bossMonster.wy - bossMonster.size);
+                    let dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < proj.radius + bossMonster.size) {
+                        projectiles.splice(pIdx, 1);
+                        bossMonster.hp -= playerStats.atk;
+                        
+                        damageTexts.push({ x: bossMonster.wx + (Math.random()*40-20), y: bossMonster.wy - bossMonster.size * 1.5, text: playerStats.atk, color: "#ffcc00", timer: 30 });
+
+                        let bPercent = Math.max(0, (bossMonster.hp / bossMonster.maxHp) * 100);
+                        bossHpBar.style.width = bPercent + "%";
+                        bossHpText.innerText = `${Math.ceil(bPercent)}%`;
+
+                        if (bossMonster.hp <= 0) {
+                            bossMonster = null;
+                            bossHpUi.style.display = "none";
+                            showDialogue("✨ 성스러운 정령계", "축하합니다! 차원의 파괴자 크로노스를 정화하고 정원에 평화를 가져왔습니다. 당신은 진정한 대마법 요정입니다!", "#ffcc00");
+                        }
+                    }
+                }
+            }
+
+            // 보스와 플레이어 직접 충돌 감지 (무적 상태 아닐 때만)
+            if (bossMonster && playerStats.invincibleTimer <= 0) {
+                let bDx = player.x - bossMonster.wx;
+                let bDy = (player.y - player.visualRadius) - (bossMonster.wy - bossMonster.size);
+                if (Math.sqrt(bDx*bDx + bDy*bDy) < charRadius + bossMonster.size - 15) {
+                    damagePlayer(25); 
+                }
+            }
+        }
+
+        // 4. 보스가 쏜 투사체에 플레이어가 맞았을 때 검사
+        if (playerStats.invincibleTimer <= 0) {
+            for (let pIdx = projectiles.length - 1; pIdx >= 0; pIdx--) {
+                let proj = projectiles[pIdx];
+                if (proj.isEnemy) {
+                    let dx = proj.x - player.x;
+                    let dy = proj.y - (player.y - player.visualRadius);
+                    if (Math.sqrt(dx*dx + dy*dy) < proj.radius + charRadius - 15) {
+                        projectiles.splice(pIdx, 1);
+                        damagePlayer(18);
+                    }
+                }
+            }
+        }
+
+        // 데미지 텍스트 관리
+        for (let idx = damageTexts.length - 1; idx >= 0; idx--) {
+            let dt = damageTexts[idx];
+            dt.y -= 1.2; 
+            dt.timer--;
+            if (dt.timer <= 0) damageTexts.splice(idx, 1);
+        }
+
+        camX = player.x - canvas.width / 2; 
+        camX = Math.max(0, Math.min(worldWidth - canvas.width, camX));
+    }
+
+    function tryInteract() {
+        scenes[sceneIndex].npcs.forEach(n => {
+            let dx = player.x - n.wx;
+            if(Math.abs(dx) < 110 && Math.abs(player.y - n.wy) < 160) { showDialogue(n.name, n.msg, n.color, null, n.imgSrc); }
+        });
+    }
+
+    function checkScenes() {
+        if (gameState !== "playing" || isFading || isDialogueActive || isTeleportUiActive) return;
+    }
+
+    function draw() {
+        if (gameState === "start") return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        if (bgImages[sceneIndex] && bgImages[sceneIndex].complete && bgImages[sceneIndex].width > 0) {
+            ctx.drawImage(bgImages[sceneIndex], -camX, 0, worldWidth, canvas.height);
+        } else {
+            ctx.fillStyle = scenes[sceneIndex].bg; ctx.fillRect(-camX, 0, worldWidth, canvas.height);
+        }
+        
+        const activePlatforms = scenes[sceneIndex].platforms;
+        activePlatforms.forEach(p => {
+            let screenX = p.startX - camX;
+            let platY = groundY - p.heightOffset;
+            let ladderWidth = 32; 
+            let ladderX = screenX + p.width / 2 - ladderWidth / 2; 
+            let ladderHeight = p.heightOffset;
+            
+            if (p.hasLadder) {
+                ctx.fillStyle = "rgba(92, 64, 51, 0.7)"; 
+                ctx.fillRect(ladderX, platY, 6, ladderHeight);
+                ctx.fillRect(ladderX + ladderWidth - 6, platY, 6, ladderHeight);
+                ctx.strokeStyle = "rgba(215, 204, 200, 0.8)"; ctx.lineWidth = 4;
+                for (let stepY = platY + 18; stepY < groundY; stepY += 22) {
+                    ctx.beginPath(); ctx.moveTo(ladderX + 4, stepY); ctx.lineTo(ladderX + ladderWidth - 4, stepY); ctx.stroke();
+                }
+            }
+
+            ctx.save();
+            ctx.shadowBlur = 15; ctx.shadowColor = p.themeColor; 
+            ctx.fillStyle = "rgba(20, 30, 45, 0.75)"; ctx.strokeStyle = p.themeColor; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.roundRect(screenX, platY - 7, p.width, 14, 6); ctx.fill(); ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = "#ffffff"; ctx.fillRect(screenX + 8, platY - 4, p.width - 16, 2);
+        });
+
+        const currentScene = scenes[sceneIndex];
+        
+        if (currentScene.door) {
+            let dX = currentScene.door.x - camX;
+            if (currentScene.door.type === "door") {
+                ctx.fillStyle = "#4a3728"; ctx.strokeStyle = "#ffcc00"; ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.roundRect(dX - 40, groundY - 130, 80, 130, [40, 40, 0, 0]); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = "#ffcc00"; ctx.beginPath(); ctx.arc(dX + 25, groundY - 65, 5, 0, Math.PI * 2); ctx.fill(); 
+            } else if (currentScene.door.type === "vine") {
+                ctx.strokeStyle = "#2e7d32"; ctx.lineWidth = 8;
+                ctx.beginPath(); ctx.moveTo(dX - 20, groundY - 150); ctx.bezierCurveTo(dX - 60, groundY - 80, dX + 60, groundY - 70, dX + 20, groundY); ctx.stroke();
+            }
+            ctx.fillStyle = "#fff"; ctx.font = "14px sans-serif"; ctx.textAlign = "center";
+            ctx.fillText("[Ctrl] 입장", dX, groundY - 150);
+        }
+
+        if (currentScene.backDoor) {
+            let bdX = currentScene.backDoor.x - camX;
+            if (currentScene.backDoor.type === "door") {
+                ctx.fillStyle = "#3e2723"; ctx.strokeStyle = "#bbb"; ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.roundRect(bdX - 40, groundY - 130, 80, 130, [40, 40, 0, 0]); ctx.fill(); ctx.stroke();
+            } else if (currentScene.backDoor.type === "vine") {
+                ctx.strokeStyle = "#1b5e20"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(bdX, groundY - 140); ctx.lineTo(bdX, groundY); ctx.stroke();
+            }
+            ctx.fillStyle = "#ccc"; ctx.font = "14px sans-serif"; ctx.textAlign = "center";
+            ctx.fillText("[Ctrl] 귀환", bdX, groundY - 150);
+        }
+
+        scenes[sceneIndex].npcs.forEach(n => n.draw(camX));
+        
+        monsters.forEach(mon => {
+            let mX = mon.wx - camX;
+            let mY = mon.wy - mon.size;
+            
+            ctx.fillStyle = mon.color;
+            ctx.beginPath();
+            ctx.arc(mX, mY, mon.size, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.fillStyle = "#fff";
+            ctx.beginPath();
+            ctx.arc(mX + (mon.dir * 10), mY - 5, 7, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "#000";
+            ctx.beginPath();
+            ctx.arc(mX + (mon.dir * 10) + (mon.dir * 2), mY - 5, 3, 0, Math.PI*2);
+            ctx.fill();
+
+            let mHpW = mon.size * 1.5;
+            let mHpH = 5;
+            ctx.fillStyle = "rgba(0,0,0,0.5)";
+            ctx.fillRect(mX - mHpW/2, mY - mon.size - 12, mHpW, mHpH);
+            ctx.fillStyle = "#ff3333";
+            ctx.fillRect(mX - mHpW/2, mY - mon.size - 12, mHpW * (mon.hp / mon.maxHp), mHpH);
+        });
+
+        if (bossMonster) {
+            let bX = bossMonster.wx - camX;
+            let bY = bossMonster.wy - bossMonster.size;
+            
+            ctx.save();
+            let pulseSize = bossMonster.size + Math.sin(Date.now()*0.005) * 8;
+            let grad = ctx.createRadialGradient(bX, bY, 10, bX, bY, pulseSize);
+            grad.addColorStop(0, "#ffffff");
+            grad.addColorStop(0.3, "#ff3399");
+            grad.addColorStop(0.8, "#4a00e0");
+            grad.addColorStop(1, "rgba(74,0,224,0)");
+            
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(bX, bY, pulseSize, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.fillStyle = "#ffff00";
+            ctx.beginPath(); ctx.arc(bX - 25, bY - 10, 10, 0, Math.PI*2); ctx.arc(bX + 25, bY - 10, 10, 0, Math.PI*2); ctx.fill();
+        }
+
+        projectiles.forEach(proj => {
+            ctx.save();
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = proj.color;
+            ctx.fillStyle = proj.color;
+            ctx.beginPath();
+            ctx.arc(proj.x - camX, proj.y, proj.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        });
+
+        let screenPX = player.x - camX;
+
+        if (player.boostTimer > 0) {
+            player.history.forEach((pos, i) => { 
+                ctx.save(); ctx.globalAlpha = i * 0.05; 
+                ctx.translate(pos.x - camX, pos.y);
+                ctx.scale(pos.sX, pos.sY);
+                if (playerImg.complete && playerImg.width > 0) {
+                    if (!pos.rightFace) { ctx.drawImage(playerImg, -pos.r, -pos.r * 2, pos.r * 2, pos.r * 2); } 
+                    else { ctx.scale(-1, 1); ctx.drawImage(playerImg, -pos.r, -pos.r * 2, pos.r * 2, pos.r * 2); }
+                }
+                ctx.restore();
+            });
+        }
+        
+        let shadowWidth = player.visualRadius * 0.9 * player.scaleX;
+        if (!player.isGrounded && !player.isClimbing) {
+            let heightFactor = Math.max(0.3, 1 - (groundY - player.y) / 700);
+            shadowWidth *= heightFactor; 
+            ctx.fillStyle = `rgba(0,0,0,${0.25 * heightFactor})`;
+        } else { ctx.fillStyle = "rgba(0,0,0,0.25)"; }
+        ctx.beginPath(); ctx.ellipse(screenPX, player.y, shadowWidth, 10, 0, 0, Math.PI*2); ctx.fill();
+
+        ctx.save();
+        ctx.translate(screenPX, player.y); 
+        ctx.scale(player.scaleX, player.scaleY); 
+
+        if (playerStats.invincibleTimer > 0 && Math.floor(Date.now()/50)%2 === 0) {
+            ctx.globalAlpha = 0.3;
+        }
+
+        if (playerImg.complete && playerImg.width > 0) {
+            if (!player.facingRight) { 
+                ctx.drawImage(playerImg, -player.visualRadius, -player.visualRadius * 2, player.visualRadius * 2, player.visualRadius * 2); 
+            } else { 
+                ctx.scale(-1, 1); ctx.drawImage(playerImg, -player.visualRadius, -player.visualRadius * 2, player.visualRadius * 2, player.visualRadius * 2); 
+            }
+        } else {
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, -player.visualRadius + 10, player.visualRadius - 10, 0, Math.PI*2); ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.fillStyle = "#ffcc00"; ctx.font = "bold 16px sans-serif"; ctx.textAlign="center"; 
+        ctx.fillText("나 (요정)", screenPX, player.y - (player.visualRadius * 2 * player.scaleY) - 15);
+
+        damageTexts.forEach(dt => {
+            ctx.fillStyle = dt.color;
+            ctx.font = "bold 26px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(dt.text, dt.x - camX, dt.y);
+        });
+
+        if (levelUpTimer > 0) {
+            ctx.fillStyle = "#00ffcc";
+            ctx.font = "bold 45px sans-serif";
+            ctx.textAlign = "center";
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = "#00ffcc";
+            ctx.fillText("✨ LEVEL UP ✨", canvas.width / 2, canvas.height / 3);
+            ctx.font = "bold 22px sans-serif";
+            ctx.fillStyle = "#fff";
+            ctx.fillText(`최대 체력 및 마법 공격력 증가!`, canvas.width / 2, canvas.height / 3 + 45);
+            ctx.shadowBlur = 0; 
+        }
+
+        if (fadeOpacity > 0) { ctx.fillStyle = `rgba(0, 0, 0, ${fadeOpacity})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    }
+
+    function loop() { update(); checkScenes(); draw(); requestAnimationFrame(loop); }
+    loop();
+};
+</script>
+</body>
+</html>
